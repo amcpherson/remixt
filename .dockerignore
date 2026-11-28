@@ -1,5 +1,15 @@
-**/*.bam
-**/*.bai
-**/work
-**/.nextflow*
-build
+# Send only what the image install needs, the working tree holds large
+# untracked data, environments and pipeline outputs
+*
+!remixt/
+!src/
+!setup.py
+!setup.cfg
+!pyproject.toml
+!versioneer.py
+!MANIFEST.in
+!README.md
+!LICENSE
+!.git
+remixt/**/__pycache__
+remixt.egg-info
