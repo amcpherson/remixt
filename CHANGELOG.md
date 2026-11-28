@@ -4,7 +4,7 @@ All notable changes to ReMixT are listed here, newest first.  Versions are
 git tags `vX.Y.Z`, and each has a matching container image
 `quay.io/andrew_mcpherson/remixt:vX.Y.Z`.
 
-## [Unreleased]
+## [0.6.3] - 2026-11-28
 
 ### Added
 
@@ -149,7 +149,7 @@ git tags `vX.Y.Z`, and each has a matching container image
 
 - pypeliner, with the `remixt run` and `remixt mappability_bwa` sub-commands.
 
-[Unreleased]: https://github.com/amcpherson/remixt/compare/v0.6.2...HEAD
+[0.6.3]: https://github.com/amcpherson/remixt/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/amcpherson/remixt/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/amcpherson/remixt/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/amcpherson/remixt/compare/v0.5.24...v0.6.0
