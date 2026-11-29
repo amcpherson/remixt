@@ -19,3 +19,7 @@
 * Revisit parameter settings
 * Mixing proportion output as DNA proportion and also cell proportion
 
+
+## Phasing
+
+* See docs/phasing_roadmap.md: hidden shapeit switch errors inside confident haplotype blocks make bins look subclonal in allele signal only; tumour guided block splitting is the main proposed fix
