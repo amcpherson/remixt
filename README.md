@@ -33,9 +33,9 @@ The conda distribution is now out of date.  However, to use conda, add my channe
 
 #### Clone Source Code
 
-To install the code, first clone from bitbucket.  A recursive clone is preferred to pull in all submodules.
+To install the code, first clone from GitHub.  The bamtools sources ReMixT builds against are included in the repo under `src/external/bamtools`, so no submodules are needed.
 
-    git clone --recursive git@bitbucket.org:dranew/remixt.git
+    git clone https://github.com/amcpherson/remixt.git
 
 #### Dependencies
 

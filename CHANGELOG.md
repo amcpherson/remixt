@@ -4,6 +4,22 @@ All notable changes to ReMixT are listed here, newest first.  Versions are
 git tags `vX.Y.Z`, and each has a matching container image
 `quay.io/andrew_mcpherson/remixt:vX.Y.Z`.
 
+## [Unreleased]
+
+### Changed
+
+- The bamtools sources are now part of the repo in `src/external/bamtools`,
+  copied from the fork that was previously a git submodule, with its MIT
+  license.  A plain clone, a GitHub tarball and a Docker build from the
+  working tree no longer need the submodule checked out.
+
+### Upgrading
+
+- In an existing clone that has the submodule checked out, remove it before
+  pulling, or git may refuse to replace it with the copied files:
+  `git submodule deinit -f src/external/bamtools`, then
+  `rm -rf src/external/bamtools .git/modules/src/external/bamtools`.
+
 ## [0.6.3] - 2026-11-28
 
 ### Added
