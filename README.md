@@ -259,13 +259,13 @@ To build and push a release image from the GitHub repository:
 
     docker build --platform linux/amd64 \
         --build-arg INSTALL_FROM=github \
-        --build-arg REMIXT_VERSION=0.6.3 \
-        -t quay.io/andrew_mcpherson/remixt:v0.6.3 .
-    docker push quay.io/andrew_mcpherson/remixt:v0.6.3
+        --build-arg REMIXT_VERSION=0.6.4 \
+        -t quay.io/andrew_mcpherson/remixt:v0.6.4 .
+    docker push quay.io/andrew_mcpherson/remixt:v0.6.4
 
 To also update the `latest` tag:
 
-    docker tag quay.io/andrew_mcpherson/remixt:v0.6.3 quay.io/andrew_mcpherson/remixt:latest
+    docker tag quay.io/andrew_mcpherson/remixt:v0.6.4 quay.io/andrew_mcpherson/remixt:latest
     docker push quay.io/andrew_mcpherson/remixt:latest
 
 ### Development build (from local source)
@@ -299,14 +299,14 @@ For Singularity (common on HPC clusters):
 
 ### Container versions
 
-The container image defaults to the tag matching the pipeline version, `remixt_version` in `nextflow/nextflow.config`, `quay.io/andrew_mcpherson/remixt:v0.6.3` for version 0.6.3.  Running a tagged version of the pipeline therefore uses the container built for that version, either from a checkout of the tag:
+The container image defaults to the tag matching the pipeline version, `remixt_version` in `nextflow/nextflow.config`, `quay.io/andrew_mcpherson/remixt:v0.6.4` for version 0.6.4.  Running a tagged version of the pipeline therefore uses the container built for that version, either from a checkout of the tag:
 
-    git checkout v0.6.3
+    git checkout v0.6.4
     nextflow run nextflow/main.nf -profile singularity ...
 
 or directly from GitHub, which checks out the tag into the Nextflow assets directory:
 
-    nextflow run amcpherson/remixt -r v0.6.3 -profile singularity ...
+    nextflow run amcpherson/remixt -r v0.6.4 -profile singularity ...
 
 Each run logs the pipeline version and container at startup.  To use another container, such as `latest` or a local development build:
 
