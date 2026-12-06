@@ -123,6 +123,15 @@ select#solution-select { min-width: 280px; }
 .tile .label { font-size: 12px; color: var(--text-secondary); }
 .tile .value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tile .note { font-size: 11px; color: var(--text-muted); }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.seg-toggle { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; flex: none; }
+.seg-toggle button {
+  font: inherit; font-size: 12px; color: var(--text-secondary); background: var(--surface);
+  border: 0; padding: 3px 10px; cursor: pointer;
+}
+.seg-toggle button + button { border-left: 1px solid var(--axis); }
+.seg-toggle button:hover { background: var(--hover); }
+.seg-toggle button.active { color: var(--text-primary); background: var(--hover); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 6px; }
 .legend .key { display: inline-flex; align-items: center; gap: 6px; }
 .legend .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
@@ -261,13 +270,15 @@ tbody tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--ac
       <canvas id="solutions-plot"></canvas>
     </div>
     <div class="card">
-      <h2>Read depth</h2>
-      <div class="sub">Length weighted density of segment depth. Ticks mark the allele depth expected for 0, 1, 2… copies, and the solid line the depth above which segments are masked.</div>
-      <div class="legend">
-        <span class="key"><span class="swatch" style="background:var(--major)"></span>Major</span>
-        <span class="key"><span class="swatch" style="background:var(--minor)"></span>Minor</span>
-        <span class="key"><span class="swatch" style="background:var(--total)"></span>Total</span>
+      <div class="card-head">
+        <h2>Read depth</h2>
+        <div class="seg-toggle" id="depth-mode" role="group" aria-label="Read depth shown">
+          <button type="button" data-mode="allele" class="active" aria-pressed="true">Allele</button>
+          <button type="button" data-mode="total" aria-pressed="false">Total</button>
+        </div>
       </div>
+      <div class="sub" id="depth-sub"></div>
+      <div class="legend" id="depth-legend"></div>
       <canvas id="depth-plot"></canvas>
     </div>
     <div class="card">
@@ -770,6 +781,7 @@ const view = {
   sampleId: null,
   range: [0, 1],
   ymax: 'auto',
+  depthMode: 'allele',
 };
 
 function currentData() { return samples[view.sampleId]; }
@@ -1305,8 +1317,33 @@ function setupSolutionsInteraction() {
 
 // ---------------------------------------------------------------- read depth plot
 
+// Each mode plots its own read depth curves, with ticks at the depth expected for k
+// copies in all tumour clones: of one allele, with 1 copy in the normal, or of both
+// alleles, with 2 copies in the normal
+const DEPTH_MODES = {
+  allele: {
+    curves: [['major', '--major', 'Major'], ['minor', '--minor', 'Minor']],
+    normalCopies: 1,
+    sub: 'Length weighted density of the major and minor allele depth of segments. Ticks mark the depth expected for an allele with 0, 1, 2… copies in all tumour clones, and the solid line the depth above which segments are masked.',
+  },
+  total: {
+    curves: [['total', '--total', 'Total']],
+    normalCopies: 2,
+    sub: 'Length weighted density of the total depth of segments. Ticks mark the depth expected for 0, 1, 2… total copies in all tumour clones, and the solid line the depth above which segments are masked.',
+  },
+};
+
 function drawDepthPlot() {
   const data = currentData(), d = currentDerived();
+  const mode = DEPTH_MODES[view.depthMode];
+  document.querySelectorAll('#depth-mode button').forEach(b => {
+    const active = b.dataset.mode === view.depthMode;
+    b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
+  });
+  document.getElementById('depth-sub').textContent = mode.sub;
+  document.getElementById('depth-legend').innerHTML = mode.curves.map(([, color, label]) =>
+    `<span class="key"><span class="swatch" style="background:var(${color})"></span>${label}</span>`).join('');
+
   const canvas = document.getElementById('depth-plot');
   const { ctx, width, height } = setupCanvas(canvas, 280);
   const rd = data.read_depth;
@@ -1316,13 +1353,13 @@ function drawDepthPlot() {
   }
   const left = 44, right = width - 14, top = 22, bottom = height - 34;
   const x1 = rd.depth[rd.depth.length - 1];
-  const ymax = Math.max(...rd.minor, ...rd.major, ...rd.total) * 1.05 || 1;
+  const ymax = Math.max(...mode.curves.flatMap(([key]) => rd[key])) * 1.05 || 1;
   const sx = v => left + v / x1 * (right - left);
   const sy = v => bottom - v / ymax * (bottom - top);
 
   drawAxes(ctx, { left, right, top, bottom }, niceTicks(0, x1, 6), [], sx, sy, 'Depth (reads per base)', 'Density', v => fmt(v, v < 0.1 ? 3 : 2), v => '');
 
-  for (const [key, color] of [['total', '--total'], ['major', '--major'], ['minor', '--minor']]) {
+  for (const [key, color] of mode.curves) {
     ctx.beginPath();
     ctx.moveTo(sx(rd.depth[0]), sy(0));
     rd.depth.forEach((x, i) => ctx.lineTo(sx(x), sy(rd[key][i])));
@@ -1348,10 +1385,10 @@ function drawDepthPlot() {
     ctx.fillText(`max depth ${fmt(data.max_depth, 3)} →`, right, top + 4);
   }
 
-  // Expected depth of an allele with k copies in all tumour clones and 1 copy in the normal
+  // Expected depth with k copies in all tumour clones
   ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
   for (let k = 0; k < 40; k++) {
-    const depth = d.h[0] + k * d.hT;
+    const depth = mode.normalCopies * d.h[0] + k * d.hT;
     if (depth > x1) break;
     const x = sx(depth);
     ctx.strokeStyle = css('--text-secondary'); ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
@@ -1565,6 +1602,9 @@ async function main() {
   document.getElementById('zoom-out').addEventListener('click', zoomOut);
   document.getElementById('zoom-reset').addEventListener('click', () => setRange(sampleRange(currentData())));
   document.getElementById('brk-present-only').addEventListener('change', renderBrkTable);
+  document.querySelectorAll('#depth-mode button').forEach(b => b.addEventListener('click', () => {
+    view.depthMode = b.dataset.mode; drawDepthPlot();
+  }));
   document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
   document.getElementById('theme-toggle').addEventListener('click', () => {
     const dark = document.documentElement.dataset.theme
