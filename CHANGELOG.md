@@ -4,6 +4,16 @@ All notable changes to ReMixT are listed here, newest first.  Versions are
 git tags `vX.Y.Z`, and each has a matching container image
 `quay.io/andrew_mcpherson/remixt:vX.Y.Z`.
 
+## [0.6.5] - 2026-12-06
+
+### Fixed
+
+- The read depth plot in the HTML report drew the total depth against ticks
+  for the expected depth of a single allele, so total peaks did not line up
+  with integer copy numbers.  The plot now has an Allele / Total toggle,
+  showing the major and minor depth with allele ticks, or the total depth
+  with total copy number ticks that include both normal copies (#48).
+
 ## [0.6.4] - 2026-12-01
 
 ### Changed
@@ -165,6 +175,7 @@ git tags `vX.Y.Z`, and each has a matching container image
 
 - pypeliner, with the `remixt run` and `remixt mappability_bwa` sub-commands.
 
+[0.6.5]: https://github.com/amcpherson/remixt/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/amcpherson/remixt/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/amcpherson/remixt/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/amcpherson/remixt/compare/v0.6.1...v0.6.2
