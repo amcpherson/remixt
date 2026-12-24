@@ -7,6 +7,10 @@ import remixt.utils
 import remixt.likelihood
 
 
+# Minimum high quality segments for calculating minor modes from only those segments
+MIN_HIGH_QUALITY_SEGMENTS = 100
+
+
 def calculate_depth(experiment):
     """ Calculate the minor, major, total depth
 
@@ -58,6 +62,12 @@ def calculate_depth(experiment):
 def calculate_minor_modes(read_depth):
     """ Calculate modes in distribution of minor allele read depths
 
+    Only high quality segments are used if there are enough of them.  Segments
+    with few genotyped reads, many of them close to centromeres, can have a
+    spuriously low minor depth.  The lowest mode is the initial haploid normal
+    depth, so a cluster of these segments would result in overestimated tumour
+    content and missed LOH.
+
     Args:
         read_depth (pandas.DataFrame): read depth table
 
@@ -65,6 +75,10 @@ def calculate_minor_modes(read_depth):
         numpy.array: read depth modes
 
     """
+
+    high_quality = read_depth[read_depth['high_quality']]
+    if len(high_quality) >= MIN_HIGH_QUALITY_SEGMENTS:
+        read_depth = high_quality
 
     # Remove extreme values from the upper end of the distribution of minor depths
     amp_rd = np.percentile(read_depth['minor'], 95)
