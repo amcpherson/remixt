@@ -4,6 +4,16 @@ All notable changes to ReMixT are listed here, newest first.  Versions are
 git tags `vX.Y.Z`, and each has a matching container image
 `quay.io/andrew_mcpherson/remixt:vX.Y.Z`.
 
+## [Unreleased]
+
+### Fixed
+
+- The modes of the minor depth used to initialize the haploid depths are now
+  calculated from high quality segments only.  Segments with few genotyped
+  reads and a spuriously low minor depth could form the lowest mode, setting
+  the initial normal depth too low, so that LOH was missed in low purity
+  samples.
+
 ## [0.6.5] - 2026-12-06
 
 ### Fixed
