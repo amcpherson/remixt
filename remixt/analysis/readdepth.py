@@ -84,9 +84,10 @@ def calculate_minor_modes(read_depth):
     amp_rd = np.percentile(read_depth['minor'], 95)
     read_depth = read_depth[read_depth['minor'] < amp_rd]
 
-    # Cluster read depths using kmeans
+    # Cluster read depths using kmeans, with several initializations as the
+    # modes from a single initialization depend on the random seed
     rd_samples = remixt.utils.weighted_resample(read_depth['minor'].values, read_depth['length'].values)
-    kmm = sklearn.cluster.KMeans(n_clusters=5)
+    kmm = sklearn.cluster.KMeans(n_clusters=5, n_init=20)
     kmm.fit(rd_samples.reshape((rd_samples.size, 1)))
     means = kmm.cluster_centers_[:,0]
 
