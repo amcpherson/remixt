@@ -23,13 +23,15 @@ import pandas as pd
 import scipy.stats
 
 import remixt
-import remixt.utils
 
 
 TEMPLATE_NAME = 'visualize_report.html'
 
 # Number of points of the read depth density curves
 NUM_DENSITY_POINTS = 400
+
+# Bandwidth of the read depth density curves as a fraction of the depth range shown
+DENSITY_BANDWIDTH = 0.008
 
 
 def chromosome_sort_key(chromosome):
@@ -54,18 +56,47 @@ def _ints(values):
     return [int(v) for v in np.asarray(values)]
 
 
-def _weighted_density(xs, data, weights, bw_method=0.02):
+def _weighted_density(xs, data, weights, bandwidth):
     """ Weighted gaussian kernel density, zero where it cannot be estimated.
     """
     finite = np.isfinite(data) & np.isfinite(weights) & (weights > 0)
     if finite.sum() < 2 or np.ptp(data[finite]) == 0:
         return np.zeros(len(xs))
-    density = scipy.stats.gaussian_kde(data[finite], weights=weights[finite], bw_method=bw_method)
+    data, weights = data[finite], weights[finite]
+    # The bandwidth of gaussian_kde is a factor of the weighted standard deviation
+    std = np.sqrt(np.cov(data, aweights=weights))
+    density = scipy.stats.gaussian_kde(data, weights=weights, bw_method=bandwidth / std)
     return density(xs)
+
+
+def _weighted_quantile(data, weights, quantile):
+    order = np.argsort(data)
+    cumulative = np.cumsum(weights[order])
+    idx = np.searchsorted(cumulative, quantile * cumulative[-1])
+    return data[order][min(idx, len(data) - 1)]
+
+
+def _depth_range(low, high, weights):
+    """ Range of depths covering most of the genome, from the lower tail of one
+    set of depths to the upper tail of another, with a margin.
+
+    Starts at zero unless the depths are far from zero, as for a low purity
+    sample, for which all depths are close to the depth of the normal.
+    """
+    depth_min = _weighted_quantile(low, weights, 0.01)
+    depth_max = _weighted_quantile(high, weights, 0.98)
+    margin = 0.15 * (depth_max - depth_min)
+    depth_min -= margin
+    depth_max += margin
+    if depth_min < 0.25 * depth_max:
+        depth_min = 0.
+    return depth_min, depth_max
 
 
 def read_depth_densities(read_depth):
     """ Length weighted densities of the major, minor and total read depth of segments.
+
+    The allele and total depths are each evaluated over their own range of depths.
     """
     read_depth = read_depth.replace([np.inf, -np.inf], np.nan).dropna(subset=['major', 'minor', 'total', 'length'])
     high_quality = read_depth[read_depth['high_quality']]
@@ -75,13 +106,20 @@ def read_depth_densities(read_depth):
     if len(read_depth) < 2:
         return None
 
-    depth_max = remixt.utils.weighted_percentile(read_depth['total'].values, read_depth['length'].values, 95)
-    depths = np.linspace(0., depth_max * 1.1, NUM_DENSITY_POINTS)
+    weights = read_depth['length'].values.astype(float)
 
-    densities = {'depth': _rounded(depths, 6)}
-    for allele in ('minor', 'major', 'total'):
-        density = _weighted_density(depths, read_depth[allele].values, read_depth['length'].values)
-        densities[allele] = _rounded(density, 4)
+    densities = {}
+    for name, columns in (('allele', ('minor', 'major')), ('total', ('total',))):
+        depth_min, depth_max = _depth_range(
+            read_depth[columns[0]].values, read_depth[columns[-1]].values, weights)
+        if depth_max <= depth_min:
+            depth_max = depth_min + 1.
+        depths = np.linspace(depth_min, depth_max, NUM_DENSITY_POINTS)
+        bandwidth = DENSITY_BANDWIDTH * (depth_max - depth_min)
+        densities[name] = {'depth': _rounded(depths, 6)}
+        for column in columns:
+            density = _weighted_density(depths, read_depth[column].values, weights, bandwidth)
+            densities[name][column] = _rounded(density, 4)
 
     return densities
 

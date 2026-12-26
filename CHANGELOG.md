@@ -4,6 +4,16 @@ All notable changes to ReMixT are listed here, newest first.  Versions are
 git tags `vX.Y.Z`, and each has a matching container image
 `quay.io/andrew_mcpherson/remixt:vX.Y.Z`.
 
+## [Unreleased]
+
+### Fixed
+
+- The read depth plot in the HTML report was unreadable for low purity samples,
+  with all depths in a narrow peak and overlapping copy number ticks.  The
+  allele and total views now each cover the range of the data, with ticks
+  thinned if they are close together and the density curves evaluated on a
+  finer grid.
+
 ## [0.6.5] - 2026-12-06
 
 ### Fixed
