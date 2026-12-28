@@ -23,13 +23,15 @@ import pandas as pd
 import scipy.stats
 
 import remixt
-import remixt.utils
 
 
 TEMPLATE_NAME = 'visualize_report.html'
 
 # Number of points of the read depth density curves
 NUM_DENSITY_POINTS = 400
+
+# Bandwidth of the read depth density curves as a fraction of the standard deviation of the depths
+DENSITY_BANDWIDTH = 0.05
 
 
 def chromosome_sort_key(chromosome):
@@ -54,34 +56,83 @@ def _ints(values):
     return [int(v) for v in np.asarray(values)]
 
 
-def _weighted_density(xs, data, weights, bw_method=0.02):
+def _weighted_density(xs, data, weights):
     """ Weighted gaussian kernel density, zero where it cannot be estimated.
     """
     finite = np.isfinite(data) & np.isfinite(weights) & (weights > 0)
     if finite.sum() < 2 or np.ptp(data[finite]) == 0:
         return np.zeros(len(xs))
-    density = scipy.stats.gaussian_kde(data[finite], weights=weights[finite], bw_method=bw_method)
+    density = scipy.stats.gaussian_kde(data[finite], weights=weights[finite], bw_method=DENSITY_BANDWIDTH)
     return density(xs)
 
 
-def read_depth_densities(read_depth):
-    """ Length weighted densities of the major, minor and total read depth of segments.
-    """
-    read_depth = read_depth.replace([np.inf, -np.inf], np.nan).dropna(subset=['major', 'minor', 'total', 'length'])
-    high_quality = read_depth[read_depth['high_quality']]
-    if len(high_quality) >= 2:
-        read_depth = high_quality
+def _weighted_quantile(data, weights, quantile):
+    order = np.argsort(data)
+    cumulative = np.cumsum(weights[order])
+    idx = np.searchsorted(cumulative, quantile * cumulative[-1])
+    return data[order][min(idx, len(data) - 1)]
 
-    if len(read_depth) < 2:
+
+def _depth_range(low, high, weights, zero_copy_depth):
+    """ Range of depths covering most of the genome, from the lower tail of one
+    set of depths to the upper tail of another, with a margin.
+
+    Always includes the depth expected for zero tumour copies, as LOH and
+    homozygous deletions can be too small a part of the genome to be within the
+    lower tail.
+
+    Starts at zero unless the depths are far from zero, as for a low purity
+    sample, for which all depths are close to the depth of the normal.
+    """
+    depth_min = min(_weighted_quantile(low, weights, 0.01), zero_copy_depth)
+    depth_max = _weighted_quantile(high, weights, 0.98)
+    margin = 0.15 * (depth_max - depth_min)
+    depth_min -= margin
+    depth_max += margin
+    if depth_min < 0.25 * depth_max:
+        depth_min = 0.
+    return depth_min, depth_max
+
+
+def read_depth_densities(read_depth, h_normal):
+    """ Length weighted densities of the major, minor and total read depth of segments.
+
+    The allele and total depths are each evaluated over their own range of depths.
+
+    The allele depths are of high quality segments only, as the minor depth of
+    segments with few genotyped reads is unreliable.  The total depth is of all
+    segments, as homozygous deletions have few reads and are not high quality.
+
+    Args:
+        read_depth (pandas.DataFrame): read depth table
+        h_normal (float): lowest haploid normal depth of the solutions, the depth
+            of an allele with zero tumour copies
+    """
+    read_depth = read_depth.replace([np.inf, -np.inf], np.nan)
+    total_depth = read_depth.dropna(subset=['total', 'length'])
+    allele_depth = read_depth.dropna(subset=['major', 'minor', 'length'])
+    high_quality = allele_depth[allele_depth['high_quality']]
+    if len(high_quality) >= 2:
+        allele_depth = high_quality
+
+    if len(allele_depth) < 2 or len(total_depth) < 2:
         return None
 
-    depth_max = remixt.utils.weighted_percentile(read_depth['total'].values, read_depth['length'].values, 95)
-    depths = np.linspace(0., depth_max * 1.1, NUM_DENSITY_POINTS)
-
-    densities = {'depth': _rounded(depths, 6)}
-    for allele in ('minor', 'major', 'total'):
-        density = _weighted_density(depths, read_depth[allele].values, read_depth['length'].values)
-        densities[allele] = _rounded(density, 4)
+    densities = {}
+    for name, depth_table, columns, normal_copies in (
+            ('allele', allele_depth, ('minor', 'major'), 1),
+            ('total', total_depth, ('total',), 2)):
+        weights = depth_table['length'].values.astype(float)
+        depth_min, depth_max = _depth_range(
+            depth_table[columns[0]].values, depth_table[columns[-1]].values, weights,
+            normal_copies * h_normal)
+        if depth_max <= depth_min:
+            depth_max = depth_min + 1.
+        depths = np.linspace(depth_min, depth_max, NUM_DENSITY_POINTS)
+        densities[name] = {'depth': _rounded(depths, 6)}
+        for column in columns:
+            density = _weighted_density(depths, depth_table[column].values, weights)
+            densities[name][column] = _rounded(density, 4)
 
     return densities
 
@@ -231,7 +282,8 @@ def load_sample(results_filename):
             'prediction_id': [str(a) for a in breakpoint_ids],
         },
         'solutions': solutions,
-        'read_depth': read_depth_densities(read_depth),
+        'read_depth': read_depth_densities(
+            read_depth, min(h[0] for h in solutions_h.values())),
         'minor_modes': _rounded(minor_modes.values, 6),
     }
 
