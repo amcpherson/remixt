@@ -73,6 +73,16 @@ def test_densities_integrate_to_one(name, column):
     assert np.sum(densities[column]) * depth_step == pytest.approx(1., abs=0.05)
 
 
+def test_densities_do_not_depend_on_range():
+    # A lower normal depth extends the range shown, but should not change the curves
+    read_depth = create_read_depth(0.14, 0.005, 0.001)
+    narrow = remixt.visualize.read_depth_densities(read_depth, 0.14)
+    wide = remixt.visualize.read_depth_densities(read_depth, 0.1)
+    for name, column in (('allele', 'minor'), ('allele', 'major'), ('total', 'total')):
+        assert wide[name]['depth'][0] < narrow[name]['depth'][0]
+        assert max(wide[name][column]) == pytest.approx(max(narrow[name][column]), rel=0.02)
+
+
 def test_densities_of_equal_depths():
     densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0., 0.), 0.14)
     depth = densities['allele']['depth']

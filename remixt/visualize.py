@@ -30,8 +30,8 @@ TEMPLATE_NAME = 'visualize_report.html'
 # Number of points of the read depth density curves
 NUM_DENSITY_POINTS = 400
 
-# Bandwidth of the read depth density curves as a fraction of the depth range shown
-DENSITY_BANDWIDTH = 0.008
+# Bandwidth of the read depth density curves as a fraction of the standard deviation of the depths
+DENSITY_BANDWIDTH = 0.05
 
 
 def chromosome_sort_key(chromosome):
@@ -56,16 +56,13 @@ def _ints(values):
     return [int(v) for v in np.asarray(values)]
 
 
-def _weighted_density(xs, data, weights, bandwidth):
+def _weighted_density(xs, data, weights):
     """ Weighted gaussian kernel density, zero where it cannot be estimated.
     """
     finite = np.isfinite(data) & np.isfinite(weights) & (weights > 0)
     if finite.sum() < 2 or np.ptp(data[finite]) == 0:
         return np.zeros(len(xs))
-    data, weights = data[finite], weights[finite]
-    # The bandwidth of gaussian_kde is a factor of the weighted standard deviation
-    std = np.sqrt(np.cov(data, aweights=weights))
-    density = scipy.stats.gaussian_kde(data, weights=weights, bw_method=bandwidth / std)
+    density = scipy.stats.gaussian_kde(data[finite], weights=weights[finite], bw_method=DENSITY_BANDWIDTH)
     return density(xs)
 
 
@@ -132,10 +129,9 @@ def read_depth_densities(read_depth, h_normal):
         if depth_max <= depth_min:
             depth_max = depth_min + 1.
         depths = np.linspace(depth_min, depth_max, NUM_DENSITY_POINTS)
-        bandwidth = DENSITY_BANDWIDTH * (depth_max - depth_min)
         densities[name] = {'depth': _rounded(depths, 6)}
         for column in columns:
-            density = _weighted_density(depths, depth_table[column].values, weights, bandwidth)
+            density = _weighted_density(depths, depth_table[column].values, weights)
             densities[name][column] = _rounded(density, 4)
 
     return densities
