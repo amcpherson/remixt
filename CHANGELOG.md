@@ -12,7 +12,9 @@ git tags `vX.Y.Z`, and each has a matching container image
   with all depths in a narrow peak and overlapping copy number ticks.  The
   allele and total views now each cover the range of the data and the depth
   expected for zero tumour copies, with ticks thinned if they are close
-  together and the density curves evaluated on a finer grid.
+  together and the density curves evaluated on a finer grid.  The total view
+  now includes segments that are not high quality, which were excluded along
+  with most homozygous deletions.
 - The modes of the minor depth used to initialize the haploid depths are now
   calculated from high quality segments only.  Segments with few genotyped
   reads and a spuriously low minor depth could form the lowest mode, setting

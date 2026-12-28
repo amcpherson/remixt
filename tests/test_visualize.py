@@ -43,6 +43,23 @@ def test_densities_cover_rare_zero_copy_segments():
         assert np.max(np.array(densities[name][column])[near]) > 0.
 
 
+def test_only_allele_densities_are_filtered():
+    # Homozygous deletions, without allele depths for some as they have no genotyped reads
+    read_depth = create_read_depth(0.1, 0.05, 0.001)
+    read_depth.loc[:99, ['minor', 'major', 'total']] = [0.05, 0.05, 0.2]
+    read_depth.loc[:49, ['minor', 'major']] = np.nan
+    read_depth.loc[:99, 'high_quality'] = False
+    densities = remixt.visualize.read_depth_densities(read_depth, 0.1)
+
+    def fraction_near(name, column, value):
+        depth = np.array(densities[name]['depth'])
+        near = np.abs(depth - value) < 0.01
+        return np.sum(np.array(densities[name][column])[near]) * (depth[1] - depth[0])
+
+    assert fraction_near('total', 'total', 0.2) == pytest.approx(100 / 3000, rel=0.1)
+    assert densities['allele']['depth'][0] > 0.05
+
+
 def test_high_purity_densities_start_at_zero():
     densities = remixt.visualize.read_depth_densities(create_read_depth(0.005, 0.1, 0.003), 0.005)
     assert densities['allele']['depth'][0] == 0.

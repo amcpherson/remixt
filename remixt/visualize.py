@@ -102,25 +102,32 @@ def read_depth_densities(read_depth, h_normal):
 
     The allele and total depths are each evaluated over their own range of depths.
 
+    The allele depths are of high quality segments only, as the minor depth of
+    segments with few genotyped reads is unreliable.  The total depth is of all
+    segments, as homozygous deletions have few reads and are not high quality.
+
     Args:
         read_depth (pandas.DataFrame): read depth table
         h_normal (float): lowest haploid normal depth of the solutions, the depth
             of an allele with zero tumour copies
     """
-    read_depth = read_depth.replace([np.inf, -np.inf], np.nan).dropna(subset=['major', 'minor', 'total', 'length'])
-    high_quality = read_depth[read_depth['high_quality']]
+    read_depth = read_depth.replace([np.inf, -np.inf], np.nan)
+    total_depth = read_depth.dropna(subset=['total', 'length'])
+    allele_depth = read_depth.dropna(subset=['major', 'minor', 'length'])
+    high_quality = allele_depth[allele_depth['high_quality']]
     if len(high_quality) >= 2:
-        read_depth = high_quality
+        allele_depth = high_quality
 
-    if len(read_depth) < 2:
+    if len(allele_depth) < 2 or len(total_depth) < 2:
         return None
 
-    weights = read_depth['length'].values.astype(float)
-
     densities = {}
-    for name, columns, normal_copies in (('allele', ('minor', 'major'), 1), ('total', ('total',), 2)):
+    for name, depth_table, columns, normal_copies in (
+            ('allele', allele_depth, ('minor', 'major'), 1),
+            ('total', total_depth, ('total',), 2)):
+        weights = depth_table['length'].values.astype(float)
         depth_min, depth_max = _depth_range(
-            read_depth[columns[0]].values, read_depth[columns[-1]].values, weights,
+            depth_table[columns[0]].values, depth_table[columns[-1]].values, weights,
             normal_copies * h_normal)
         if depth_max <= depth_min:
             depth_max = depth_min + 1.
@@ -128,7 +135,7 @@ def read_depth_densities(read_depth, h_normal):
         bandwidth = DENSITY_BANDWIDTH * (depth_max - depth_min)
         densities[name] = {'depth': _rounded(depths, 6)}
         for column in columns:
-            density = _weighted_density(depths, read_depth[column].values, weights, bandwidth)
+            density = _weighted_density(depths, depth_table[column].values, weights, bandwidth)
             densities[name][column] = _rounded(density, 4)
 
     return densities
