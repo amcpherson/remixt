@@ -13,6 +13,15 @@ git tags `vX.Y.Z`, and each has a matching container image
   allele and total views now each cover the range of the data, with ticks
   thinned if they are close together and the density curves evaluated on a
   finer grid.
+- The modes of the minor depth used to initialize the haploid depths are now
+  calculated from high quality segments only.  Segments with few genotyped
+  reads and a spuriously low minor depth could form the lowest mode, setting
+  the initial normal depth too low, so that LOH was missed in low purity
+  samples.
+- The minor depth modes varied with the random seed.  K-means is now run with
+  20 initializations, where recent scikit-learn versions default to one, and
+  the resampling of segments by length now applies its fixed seed, which was
+  stored but never set.
 
 ## [0.6.5] - 2026-12-06
 

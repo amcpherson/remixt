@@ -11,6 +11,7 @@ class TempRandomSeed(object):
         self.seed = seed
     def __enter__(self):
         self.rng_state = np.random.get_state()
+        np.random.seed(self.seed)
         return self
     def __exit__(self, exc_type, exc_value, traceback):
         if exc_type is None:
