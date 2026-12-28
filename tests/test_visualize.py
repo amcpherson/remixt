@@ -23,7 +23,7 @@ def create_read_depth(h_normal, h_tumour, noise, num_segments=3000):
 
 
 def test_low_purity_densities_cover_data():
-    densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0.005, 0.001))
+    densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0.005, 0.001), 0.14)
     for name, depth_min, depth_max in (('allele', 0.14, 0.15), ('total', 0.285, 0.295)):
         depth = densities[name]['depth']
         assert depth[0] < depth_min < depth_max < depth[-1]
@@ -31,21 +31,33 @@ def test_low_purity_densities_cover_data():
         assert (depth_max - depth_min) / (depth[-1] - depth[0]) > 0.4
 
 
+def test_densities_cover_rare_zero_copy_segments():
+    # Homozygous deletions of 0.1% of the genome, with normal depth too high for a range from zero
+    read_depth = create_read_depth(0.1, 0.05, 0.001)
+    read_depth.loc[:2, ['minor', 'major', 'total']] = [0.1, 0.1, 0.2]
+    densities = remixt.visualize.read_depth_densities(read_depth, 0.1)
+    for name, column, zero_copy_depth in (('allele', 'minor', 0.1), ('total', 'total', 0.2)):
+        depth = np.array(densities[name]['depth'])
+        assert 0. < depth[0] < zero_copy_depth
+        near = np.abs(depth - zero_copy_depth) < 0.005
+        assert np.max(np.array(densities[name][column])[near]) > 0.
+
+
 def test_high_purity_densities_start_at_zero():
-    densities = remixt.visualize.read_depth_densities(create_read_depth(0.005, 0.1, 0.003))
+    densities = remixt.visualize.read_depth_densities(create_read_depth(0.005, 0.1, 0.003), 0.005)
     assert densities['allele']['depth'][0] == 0.
     assert densities['allele']['depth'][-1] > 0.2
 
 
 @pytest.mark.parametrize('name,column', [('allele', 'minor'), ('allele', 'major'), ('total', 'total')])
 def test_densities_integrate_to_one(name, column):
-    densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0.005, 0.001))[name]
+    densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0.005, 0.001), 0.14)[name]
     depth_step = densities['depth'][1] - densities['depth'][0]
     assert np.sum(densities[column]) * depth_step == pytest.approx(1., abs=0.05)
 
 
 def test_densities_of_equal_depths():
-    densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0., 0.))
+    densities = remixt.visualize.read_depth_densities(create_read_depth(0.14, 0., 0.), 0.14)
     depth = densities['allele']['depth']
     assert np.all(np.isfinite(depth))
     assert depth[-1] > depth[0]
@@ -53,4 +65,4 @@ def test_densities_of_equal_depths():
 
 def test_densities_of_single_segment():
     read_depth = create_read_depth(0.14, 0.005, 0.001, num_segments=1)
-    assert remixt.visualize.read_depth_densities(read_depth) is None
+    assert remixt.visualize.read_depth_densities(read_depth, 0.14) is None

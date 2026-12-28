@@ -76,14 +76,18 @@ def _weighted_quantile(data, weights, quantile):
     return data[order][min(idx, len(data) - 1)]
 
 
-def _depth_range(low, high, weights):
+def _depth_range(low, high, weights, zero_copy_depth):
     """ Range of depths covering most of the genome, from the lower tail of one
     set of depths to the upper tail of another, with a margin.
+
+    Always includes the depth expected for zero tumour copies, as LOH and
+    homozygous deletions can be too small a part of the genome to be within the
+    lower tail.
 
     Starts at zero unless the depths are far from zero, as for a low purity
     sample, for which all depths are close to the depth of the normal.
     """
-    depth_min = _weighted_quantile(low, weights, 0.01)
+    depth_min = min(_weighted_quantile(low, weights, 0.01), zero_copy_depth)
     depth_max = _weighted_quantile(high, weights, 0.98)
     margin = 0.15 * (depth_max - depth_min)
     depth_min -= margin
@@ -93,10 +97,15 @@ def _depth_range(low, high, weights):
     return depth_min, depth_max
 
 
-def read_depth_densities(read_depth):
+def read_depth_densities(read_depth, h_normal):
     """ Length weighted densities of the major, minor and total read depth of segments.
 
     The allele and total depths are each evaluated over their own range of depths.
+
+    Args:
+        read_depth (pandas.DataFrame): read depth table
+        h_normal (float): lowest haploid normal depth of the solutions, the depth
+            of an allele with zero tumour copies
     """
     read_depth = read_depth.replace([np.inf, -np.inf], np.nan).dropna(subset=['major', 'minor', 'total', 'length'])
     high_quality = read_depth[read_depth['high_quality']]
@@ -109,9 +118,10 @@ def read_depth_densities(read_depth):
     weights = read_depth['length'].values.astype(float)
 
     densities = {}
-    for name, columns in (('allele', ('minor', 'major')), ('total', ('total',))):
+    for name, columns, normal_copies in (('allele', ('minor', 'major'), 1), ('total', ('total',), 2)):
         depth_min, depth_max = _depth_range(
-            read_depth[columns[0]].values, read_depth[columns[-1]].values, weights)
+            read_depth[columns[0]].values, read_depth[columns[-1]].values, weights,
+            normal_copies * h_normal)
         if depth_max <= depth_min:
             depth_max = depth_min + 1.
         depths = np.linspace(depth_min, depth_max, NUM_DENSITY_POINTS)
@@ -269,7 +279,8 @@ def load_sample(results_filename):
             'prediction_id': [str(a) for a in breakpoint_ids],
         },
         'solutions': solutions,
-        'read_depth': read_depth_densities(read_depth),
+        'read_depth': read_depth_densities(
+            read_depth, min(h[0] for h in solutions_h.values())),
         'minor_modes': _rounded(minor_modes.values, 6),
     }
 
