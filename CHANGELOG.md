@@ -11,6 +11,9 @@ git tags `vX.Y.Z`, and each has a matching container image
 - The solutions shown in the HTML report can be filtered by divergence weight.
   The filter applies to the solutions plot, the table of all solutions and the
   solution menu, and is kept when changing tumour and in the link to the view.
+- `scripts/update_reports.py` regenerates the HTML report of completed runs in
+  place from their results files, without refitting, keeping the old report.
+  It needs results from version 0.6.2 or later.
 
 ### Fixed
 
