@@ -860,10 +860,21 @@ function selectSolution(solutionId) {
   updateHash();
 }
 
-// Filter the solutions shown.  The selected solution is kept, even if it is filtered out.
+// The solution the pipeline would choose from those given: the highest ELBO of the solutions
+// within the divergence limit, or of all of them if none are
+function bestSolution(solutions) {
+  const eligible = solutions.filter(s => derived(view.sampleId, s.id).eligible);
+  return (eligible.length ? eligible : solutions).reduce((best, s) => s.elbo > best.elbo ? s : best);
+}
+
+// Filter the solutions shown.  If the selected solution is filtered out, select the best of those shown.
 function setWeight(weight) {
   view.weight = weight;
   populateWeightFilter();
+  if (!isShown(currentData().solutionById[selectedSolution[view.sampleId]])) {
+    selectSolution(bestSolution(shownSolutions()).id);
+    return;
+  }
   populateSolutionSelect();
   drawSolutionsPlot();
   renderSolutionsTable();
