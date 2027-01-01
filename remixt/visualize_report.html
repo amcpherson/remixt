@@ -210,6 +210,9 @@ tbody tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--ac
     <label>Tumour
       <select id="sample-select"></select>
     </label>
+    <label>Divergence weight
+      <select id="weight-select"></select>
+    </label>
     <label>Solution
       <select id="solution-select"></select>
     </label>
@@ -260,14 +263,18 @@ tbody tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--ac
 
   <div class="grid2" style="margin-bottom:16px">
     <div class="card">
-      <h2>Solutions</h2>
-      <div class="sub">Ploidy and evidence lower bound of each solution. Click a point to select it.</div>
+      <div class="card-head">
+        <h2>Solutions</h2>
+        <div class="seg-toggle" id="weight-toggle" role="group" aria-label="Divergence weight of solutions shown"></div>
+      </div>
+      <div class="sub">Ploidy and evidence lower bound of each solution, filtered by divergence weight. Click a point to select it.</div>
       <div class="legend">
         <span class="key"><span class="swatch dot" style="background:var(--accent)"></span>Eligible</span>
         <span class="key"><span class="swatch dot" style="border:1.5px solid var(--text-muted)"></span>Too divergent</span>
         <span class="key"><span class="swatch dot" style="border:2px solid var(--text-primary)"></span>Selected</span>
       </div>
       <canvas id="solutions-plot"></canvas>
+      <div class="hint" id="solutions-note"></div>
     </div>
     <div class="card">
       <div class="card-head">
@@ -294,7 +301,7 @@ tbody tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--ac
 
   <div class="card">
     <h2>All solutions</h2>
-    <div class="sub">Click a row to select the solution.</div>
+    <div class="sub" id="solutions-sub"></div>
     <div class="table-wrap" id="solutions-table"></div>
   </div>
 
@@ -782,10 +789,21 @@ const view = {
   range: [0, 1],
   ymax: 'auto',
   depthMode: 'allele',
+  weight: null,  // divergence weight of the solutions shown, null for all
 };
 
 function currentData() { return samples[view.sampleId]; }
 function currentDerived() { return derived(view.sampleId, selectedSolution[view.sampleId]); }
+
+function divergenceWeights(data) {
+  return [...new Set(data.solutions.map(s => s.divergence_weight))].sort((a, b) => a - b);
+}
+
+function fmtWeight(weight) { return weight.toExponential(); }
+
+function isShown(solution) { return view.weight === null || solution.divergence_weight === view.weight; }
+
+function shownSolutions() { return currentData().solutions.filter(isShown); }
 
 function segmentAt(data, g) {
   const seg = data.segments, order = seg.order;
@@ -825,6 +843,8 @@ function showSample(id) {
   view.sampleId = id;
   view.range = sampleRange(samples[id]);
   document.getElementById('sample-select').value = id;
+  if (!divergenceWeights(samples[id]).includes(view.weight)) view.weight = null;
+  populateWeightFilter();
   populateSolutionSelect();
   populateRegionSelect();
   document.getElementById('brk-table')._sort = null;
@@ -834,9 +854,30 @@ function showSample(id) {
 
 function selectSolution(solutionId) {
   selectedSolution[view.sampleId] = +solutionId;
-  document.getElementById('solution-select').value = solutionId;
+  populateSolutionSelect();
   renderSample();
   renderCohort();
+  updateHash();
+}
+
+// The solution the pipeline would choose from those given: the highest ELBO of the solutions
+// within the divergence limit, or of all of them if none are
+function bestSolution(solutions) {
+  const eligible = solutions.filter(s => derived(view.sampleId, s.id).eligible);
+  return (eligible.length ? eligible : solutions).reduce((best, s) => s.elbo > best.elbo ? s : best);
+}
+
+// Filter the solutions shown.  If the selected solution is filtered out, select the best of those shown.
+function setWeight(weight) {
+  view.weight = weight;
+  populateWeightFilter();
+  if (!isShown(currentData().solutionById[selectedSolution[view.sampleId]])) {
+    selectSolution(bestSolution(shownSolutions()).id);
+    return;
+  }
+  populateSolutionSelect();
+  drawSolutionsPlot();
+  renderSolutionsTable();
   updateHash();
 }
 
@@ -856,14 +897,28 @@ function setRange(range) {
   drawScatter();
 }
 
+function populateWeightFilter() {
+  const data = currentData();
+  const choices = [['all', 'All'], ...divergenceWeights(data).map(w => [String(w), fmtWeight(w)])];
+  const current = view.weight === null ? 'all' : String(view.weight);
+  const select = document.getElementById('weight-select');
+  select.innerHTML = choices.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  select.value = current;
+  document.getElementById('weight-toggle').innerHTML = choices.map(([value, label]) =>
+    `<button type="button" data-weight="${value}" class="${value === current ? 'active' : ''}" aria-pressed="${value === current}">${label}</button>`).join('');
+}
+
 function populateSolutionSelect() {
   const data = currentData();
   const select = document.getElementById('solution-select');
-  const sols = data.solutions.slice().sort((a, b) => b.elbo - a.elbo);
+  // The selected solution is always listed, so the menu matches the rest of the view
+  const sols = data.solutions
+    .filter(s => isShown(s) || s.id === selectedSolution[view.sampleId])
+    .sort((a, b) => b.elbo - a.elbo);
   select.innerHTML = sols.map(s => {
     const d = derived(view.sampleId, s.id);
     const star = s.id === data.optimal_id ? '★ ' : '';
-    return `<option value="${s.id}">${star}#${s.id} · ploidy ${fmt(s.ploidy)} · purity ${fmtPct(d.purity)} · ELBO ${fmt(s.elbo, 1)}</option>`;
+    return `<option value="${s.id}">${star}#${s.id} · ploidy ${fmt(s.ploidy)} · purity ${fmtPct(d.purity)} · ELBO ${fmt(s.elbo, 1)}${isShown(s) ? '' : ' (filtered out)'}</option>`;
   }).join('');
   select.value = selectedSolution[view.sampleId];
 }
@@ -1222,6 +1277,7 @@ function drawSolutionsPlot() {
   const { ctx, width, height } = setupCanvas(canvas, 280);
   const left = 64, right = width - 14, top = 10, bottom = height - 34;
   const sols = data.solutions;
+  // Axes cover all solutions, so points do not move when the filter changes
   const xs = sols.map(s => s.ploidy), ys = sols.map(s => s.elbo);
   let [x0, x1] = [Math.min(...xs), Math.max(...xs)];
   let [y0, y1] = [Math.min(...ys), Math.max(...ys)];
@@ -1234,7 +1290,7 @@ function drawSolutionsPlot() {
 
   solutionPoints = [];
   const sel = selectedSolution[view.sampleId];
-  for (const s of sols) {
+  for (const s of shownSolutions()) {
     const d = derived(view.sampleId, s.id);
     const x = sx(s.ploidy), y = sy(s.elbo);
     solutionPoints.push({ x, y, id: s.id });
@@ -1257,6 +1313,8 @@ function drawSolutionsPlot() {
     ctx.textAlign = optPt.x > right - 60 ? 'right' : 'left'; ctx.textBaseline = 'bottom';
     ctx.fillText('optimal', optPt.x + (ctx.textAlign === 'left' ? 10 : -10), optPt.y - 6);
   }
+  document.getElementById('solutions-note').textContent = selPt ? ''
+    : `Selected solution #${sel} is filtered out, its divergence weight is ${fmtWeight(data.solutionById[sel].divergence_weight)}.`;
 }
 
 function drawAxes(ctx, box, xticks, yticks, sx, sy, xlabel, ylabel, xfmt, yfmt) {
@@ -1307,7 +1365,7 @@ function setupSolutionsInteraction() {
       ['Clone fractions', d.cloneFractions.map(fmtPct).join(', ')],
       ['ELBO', fmt(s.elbo, 2)],
       ['Proportion divergent', fmtPct(s.proportion_divergent)],
-      ['Divergence weight', s.divergence_weight.toExponential(0)],
+      ['Divergence weight', fmtWeight(s.divergence_weight)],
       ['Init mode', String(s.mode_idx)],
     ]);
   });
@@ -1472,7 +1530,11 @@ function setupScatterInteraction() {
 
 function renderSolutionsTable() {
   const data = currentData();
-  const rows = data.solutions.map(s => {
+  const shown = shownSolutions();
+  document.getElementById('solutions-sub').textContent = (view.weight === null ? ''
+    : `Showing ${shown.length} of ${data.solutions.length} solutions, with divergence weight ${fmtWeight(view.weight)}. `)
+    + 'Click a row to select the solution.';
+  const rows = shown.map(s => {
     const d = derived(view.sampleId, s.id);
     return {
       id: s.id, elbo: s.elbo, ploidy: s.ploidy, purity: d.purity,
@@ -1491,7 +1553,7 @@ function renderSolutionsTable() {
     { key: 'fracSubclonal', label: 'Subclonal', format: r => fmtPct(r.fracSubclonal) },
     { key: 'fracLoh', label: 'LOH', format: r => fmtPct(r.fracLoh) },
     { key: 'divergent', label: 'Divergent', format: r => fmtPct(r.divergent) + (r.eligible ? '' : ' <span class="hint">over limit</span>') },
-    { key: 'weight', label: 'Divergence weight', format: r => Number.isFinite(r.weight) ? r.weight.toExponential(0) : '–' },
+    { key: 'weight', label: 'Divergence weight', format: r => fmtWeight(r.weight) },
     { key: 'mode', label: 'Init mode', format: r => r.mode },
     { key: 'brk', label: 'Breakpoints present', format: r => fmtInt(r.brk) },
   ];
@@ -1563,13 +1625,14 @@ function updateHash() {
   if (view.sampleId) {
     params.set('tumour', view.sampleId);
     params.set('solution', selectedSolution[view.sampleId]);
+    if (view.weight !== null) params.set('weight', view.weight);
   }
   history.replaceState(null, '', '#' + params.toString());
 }
 
 function readHash() {
   const params = new URLSearchParams(location.hash.slice(1));
-  return { view: params.get('view'), tumour: params.get('tumour'), solution: params.get('solution') };
+  return { view: params.get('view'), tumour: params.get('tumour'), solution: params.get('solution'), weight: params.get('weight') };
 }
 
 function redrawAll() {
@@ -1599,6 +1662,8 @@ async function main() {
     selectedSolution[hash.tumour] = +hash.solution;
   }
 
+  if (hash.weight) view.weight = +hash.weight;
+
   document.getElementById('loading').hidden = true;
   document.getElementById('main').hidden = false;
 
@@ -1606,6 +1671,12 @@ async function main() {
   sampleSelect.innerHTML = ids.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`).join('');
   sampleSelect.addEventListener('change', () => showSample(sampleSelect.value));
   document.getElementById('solution-select').addEventListener('change', e => selectSolution(e.target.value));
+  const weightValue = value => value === 'all' ? null : +value;
+  document.getElementById('weight-select').addEventListener('change', e => setWeight(weightValue(e.target.value)));
+  document.getElementById('weight-toggle').addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (button) setWeight(weightValue(button.dataset.weight));
+  });
   document.getElementById('region-select').addEventListener('change', e => {
     const v = e.target.value;
     if (v === 'all') setRange(sampleRange(currentData()));
