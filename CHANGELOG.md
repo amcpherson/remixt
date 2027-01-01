@@ -6,6 +6,12 @@ git tags `vX.Y.Z`, and each has a matching container image
 
 ## [Unreleased]
 
+### Added
+
+- The solutions shown in the HTML report can be filtered by divergence weight.
+  The filter applies to the solutions plot, the table of all solutions and the
+  solution menu, and is kept when changing tumour and in the link to the view.
+
 ### Fixed
 
 - The read depth plot in the HTML report was unreadable for low purity samples,
